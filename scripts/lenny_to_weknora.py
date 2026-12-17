@@ -198,13 +198,16 @@ def request_json(url: str, **kwargs: Any) -> Any:
 def fetch_episodes() -> list[dict[str, Any]]:
     episodes = []
     seen = set()
-    offset = 0
+    cursor = None
     while True:
-        query = urlencode(dict(sort="new", offset=offset, limit=50,
-                               type="podcast", rss_episodes_only="true"))
-        posts = request_json(f"{ARCHIVE_URL}?{query}")
-        if not isinstance(posts, list):
+        # The archive API pages by cursor (max 25 per page); it rejects the old offset parameter.
+        params = dict(sort="new", limit=25, type="podcast", rss_episodes_only="true")
+        if cursor:
+            params["cursor"] = cursor
+        page = request_json(f"{ARCHIVE_URL}?{urlencode(params)}")
+        if not isinstance(page, dict) or not isinstance(page.get("posts"), list):
             raise ImportError("Unexpected podcast archive response")
+        posts = page["posts"]
         if not posts:
             return episodes
         fresh = [p for p in posts if p.get("slug") not in seen]
@@ -215,7 +218,9 @@ def fetch_episodes() -> list[dict[str, Any]]:
                 raise ImportError("Archive entry has no slug")
             seen.add(post["slug"])
             episodes.append(post)
-        offset += len(posts)
+        cursor = page.get("nextCursor")
+        if not cursor:
+            return episodes
 
 
 def timestamp(seconds: float) -> str:
