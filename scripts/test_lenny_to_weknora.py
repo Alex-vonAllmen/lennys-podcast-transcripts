@@ -20,14 +20,16 @@ def post(slug='example', episode_id=10):
 
 class ImportTests(unittest.TestCase):
     def test_archive_uses_podcast_filters_and_reads_final_page(self):
-        with patch.object(M, 'request_json', side_effect=[[post()], []]) as request:
-            self.assertEqual(len(M.fetch_episodes()), 1)
+        pages = [dict(posts=[post()], nextCursor='abc='), dict(posts=[post('other', 11)], nextCursor=None)]
+        with patch.object(M, 'request_json', side_effect=pages) as request:
+            self.assertEqual(len(M.fetch_episodes()), 2)
         self.assertIn('rss_episodes_only=true', request.call_args_list[0].args[0])
         self.assertIn('type=podcast', request.call_args_list[0].args[0])
-        self.assertIn('offset=1', request.call_args_list[1].args[0])
+        self.assertNotIn('cursor=', request.call_args_list[0].args[0])
+        self.assertIn('cursor=abc%3D', request.call_args_list[1].args[0])
 
     def test_repeated_archive_page_fails(self):
-        with patch.object(M, 'request_json', return_value=[post()]):
+        with patch.object(M, 'request_json', return_value=dict(posts=[post()], nextCursor='abc')):
             with self.assertRaisesRegex(M.ImportError, 'repeated'):
                 M.fetch_episodes()
 
